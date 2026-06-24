@@ -919,6 +919,20 @@ if (window.location.pathname.endsWith('result.html')) {
                     <button id='verRespuestas' class='btn-exam' style="padding: 1rem 2rem; width: auto; display: flex; align-items: center; gap: 8px; background: rgba(176, 38, 255, 0.1);"><i class="fas fa-list-check"></i> Ver respuestas</button>
                     ${aprobado ? `<button id='descargarPDF' class='btn-submit' style="padding: 1rem 2rem; margin: 0; display: flex; align-items: center; gap: 8px; background: var(--neon-green); box-shadow: 0 0 15px rgba(0, 255, 136, 0.4); color: #000;"><i class="fas fa-download"></i> Descargar PDF</button>` : ''}
                 </div>
+                
+                <div class="share-container">
+                    <p class="share-title"><i class="fas fa-share-alt"></i> ¡Comparte tu certificación en redes sociales!</p>
+                    <div class="share-buttons">
+                        <a href="https://twitter.com/intent/tweet?text=${encodeURIComponent(`¡Obtuve mi certificación en ${examId.toUpperCase()} en CertiWebs con ${result.score}% de respuestas correctas! 🎓⚡ Rinde tu examen aquí:`)}&url=${encodeURIComponent('https://github.com/OctavioRamirez10/CertiWebs-ProyectoFinalUNL')}" 
+                           target="_blank" class="btn-share btn-share-x">
+                            <i class="fab fa-x-twitter"></i> Twitter / X
+                        </a>
+                        <a href="https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent('https://github.com/OctavioRamirez10/CertiWebs-ProyectoFinalUNL')}" 
+                           target="_blank" class="btn-share btn-share-linkedin">
+                            <i class="fab fa-linkedin-in"></i> LinkedIn
+                        </a>
+                    </div>
+                </div>
             </div>`;
             
         document.getElementById('verRespuestas').onclick = function () {
@@ -1010,5 +1024,163 @@ if (window.location.pathname.endsWith('result.html')) {
         }
     };
 }
+
+// --- DINÁMICA DE MENÚ HAMBURGUESA RESPONSIVO ---
+document.addEventListener('DOMContentLoaded', () => {
+    const nav = document.querySelector('nav');
+    const navLinks = document.querySelector('.nav-links');
+    
+    if (nav && navLinks) {
+        // Crear botón hamburguesa
+        const toggleBtn = document.createElement('button');
+        toggleBtn.className = 'menu-toggle';
+        toggleBtn.id = 'menu-toggle';
+        toggleBtn.setAttribute('aria-label', 'Abrir menú de navegación');
+        toggleBtn.innerHTML = '<i class="fas fa-bars"></i>';
+        
+        // Insertarlo en el nav
+        nav.insertBefore(toggleBtn, navLinks);
+        
+        // Evento toggle
+        toggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            navLinks.classList.toggle('active');
+            const isOpen = navLinks.classList.contains('active');
+            toggleBtn.innerHTML = isOpen ? '<i class="fas fa-times"></i>' : '<i class="fas fa-bars"></i>';
+        });
+        
+        // Cerrar menú al hacer clic fuera del nav
+        document.addEventListener('click', (e) => {
+            if (navLinks.classList.contains('active') && !nav.contains(e.target)) {
+                navLinks.classList.remove('active');
+                toggleBtn.innerHTML = '<i class="fas fa-bars"></i>';
+            }
+        });
+        
+        navLinks.querySelectorAll('a').forEach(link => {
+            link.addEventListener('click', () => {
+                navLinks.classList.remove('active');
+                toggleBtn.innerHTML = '<i class="fas fa-bars"></i>';
+            });
+        });
+    }
+});
+
+// --- TABLA DE CONTENIDOS DINÁMICA PARA GUÍAS DE ESTUDIO ---
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.location.pathname.includes('study-')) {
+        const guideGrid = document.querySelector('.guide-grid');
+        const cards = document.querySelectorAll('.guide-card');
+        
+        if (guideGrid && cards.length > 0) {
+            // Crear contenedor de la tabla de contenidos
+            const tocCard = document.createElement('div');
+            tocCard.className = 'toc-card';
+            
+            const tocTitle = document.createElement('h3');
+            tocTitle.className = 'toc-title';
+            tocTitle.innerHTML = '<i class="fas fa-list-ol"></i> Índice de la Guía';
+            tocCard.appendChild(tocTitle);
+            
+            const tocList = document.createElement('ul');
+            tocList.className = 'toc-list';
+            
+            cards.forEach((card, index) => {
+                const header = card.querySelector('h2');
+                if (header) {
+                    // Generar un ID único para la tarjeta
+                    const id = `seccion-${index + 1}`;
+                    card.id = id;
+                    
+                    // Obtener texto del título sin los iconos
+                    const titleText = header.innerText || header.textContent;
+                    
+                    // Crear elemento de lista para la TOC
+                    const listItem = document.createElement('li');
+                    const link = document.createElement('a');
+                    link.href = `#${id}`;
+                    link.className = 'toc-link';
+                    
+                    // Tomar la clase del icono si existe
+                    const icon = header.querySelector('i');
+                    const iconHTML = icon ? `<i class="${icon.className}"></i> ` : '⚡ ';
+                    
+                    link.innerHTML = `${iconHTML}${titleText}`;
+                    listItem.appendChild(link);
+                    tocList.appendChild(listItem);
+                }
+            });
+            
+            tocCard.appendChild(tocList);
+            // Insertar la TOC al principio de guide-grid
+            guideGrid.insertBefore(tocCard, guideGrid.firstChild);
+            
+            // Añadir scroll suave
+            document.querySelectorAll('.toc-link').forEach(anchor => {
+                anchor.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    const targetId = this.getAttribute('href');
+                    const targetElement = document.querySelector(targetId);
+                    if (targetElement) {
+                        const offset = 90; // offset por la barra de navegación fija
+                        const bodyRect = document.body.getBoundingClientRect().top;
+                        const elementRect = targetElement.getBoundingClientRect().top;
+                        const elementPosition = elementRect - bodyRect;
+                        const offsetPosition = elementPosition - offset;
+                        
+                        window.scrollTo({
+                            top: offsetPosition,
+                            behavior: 'smooth'
+                        });
+                    }
+                });
+            });
+        }
+    }
+});
+
+// --- CONTROLADOR DE ENVÍO DE FORMULARIO DE NEWSLETTER ---
+document.addEventListener('DOMContentLoaded', () => {
+    const newsletterForm = document.getElementById('newsletter-form');
+    if (newsletterForm) {
+        newsletterForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const emailInput = document.getElementById('newsletter-email');
+            const statusEl = document.getElementById('newsletter-status');
+            
+            const email = emailInput.value.trim();
+            if (!email) return;
+            
+            statusEl.style.display = 'block';
+            statusEl.textContent = 'Procesando...';
+            statusEl.style.color = 'var(--neon-cyan)';
+            
+            try {
+                const response = await fetch('/api/newsletter', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    statusEl.textContent = data.mensaje || '¡Suscripción exitosa!';
+                    statusEl.style.color = 'var(--neon-green)';
+                    newsletterForm.reset();
+                } else {
+                    statusEl.textContent = data.error || 'Error al suscribirse.';
+                    statusEl.style.color = 'var(--neon-red)';
+                }
+            } catch (error) {
+                console.error('Error en newsletter:', error);
+                statusEl.textContent = 'Error de conexión. Intenta nuevamente.';
+                statusEl.style.color = 'var(--neon-red)';
+            }
+        });
+    }
+});
 
 

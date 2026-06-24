@@ -5,6 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CertiWebs - Plataforma de certificación técnica</title>
     <meta name="description" content="CertiWebs: plataforma educativa de certificaciones técnicas en HTML, CSS, JavaScript, Redes y Sistemas Operativos.">
+    
+    <!-- Open Graph / Facebook / LinkedIn -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://certiwebs.edu.ar/">
+    <meta property="og:title" content="CertiWebs - Plataforma de certificación técnica">
+    <meta property="og:description" content="Pon a prueba tus habilidades y obtén certificaciones técnicas en HTML, CSS, JavaScript, Redes y Sistemas Operativos al instante.">
+    <meta property="og:image" content="https://certiwebs.edu.ar/images/og-image.png">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://certiwebs.edu.ar/">
+    <meta property="twitter:title" content="CertiWebs - Plataforma de certificación técnica">
+    <meta property="twitter:description" content="Pon a prueba tus habilidades y obtén certificaciones técnicas en HTML, CSS, JavaScript, Redes y Sistemas Operativos al instante.">
+    <meta property="twitter:image" content="https://certiwebs.edu.ar/images/og-image.png">
+
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="styles.css">
 </head>
@@ -145,6 +160,26 @@
 
 <footer>
     <div class="container">
+        <!-- Formulario de Newsletter (Punto 2.07) -->
+        <div class="newsletter-section" style="margin-bottom: 2.5rem; text-align: center;">
+            <p style="color: var(--neon-cyan); margin-bottom: 0.5rem; font-weight: 600; text-transform: uppercase; font-size: 1.1rem; letter-spacing: 1px; text-shadow: 0 0 8px rgba(0,243,255,0.3);">
+                <i class="fas fa-paper-plane"></i> Suscríbete al Newsletter
+            </p>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.2rem; max-width: 500px; margin-left: auto; margin-right: auto;">
+                Recibe novedades sobre certificaciones, guías de estudio y recursos de informática directo en tu correo.
+            </p>
+            <form id="newsletter-form" style="display: flex; gap: 0.5rem; max-width: 450px; margin: 0 auto; justify-content: center;">
+                <input type="email" id="newsletter-email" placeholder="Tu correo electrónico" required 
+                       aria-label="Correo electrónico para suscripción al newsletter"
+                       style="margin-bottom: 0; padding: 0.8rem 1.2rem; border-radius: 30px; font-size: 0.95rem; border: 1px solid rgba(0, 243, 255, 0.2); background: rgba(255,255,255,0.05); color: #fff;">
+                <button type="submit" style="width: auto; padding: 0.8rem 1.8rem; margin-top: 0; border-radius: 30px; font-size: 0.95rem; background: var(--neon-orange); color: white; border: none; font-weight: bold; cursor: pointer; text-transform: uppercase; box-shadow: var(--orange-glow); transition: all 0.3s;"
+                        onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
+                    Suscribirse
+                </button>
+            </form>
+            <p id="newsletter-status" style="font-size: 0.9rem; margin-top: 0.8rem; font-weight: 600; display: none;"></p>
+        </div>
+
         <div class="footer-social-links" style="margin-bottom:1rem; display:flex; justify-content:center; gap:1.5rem;">
             <a href="https://www.instagram.com/octaaviorami/" target="_blank" aria-label="Instagram">
                 <img src="images/instagram.svg" alt="Instagram" width="20" height="20" style="filter:brightness(0) invert(1); opacity:0.7; transition:opacity 0.3s;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.7">
@@ -163,15 +198,15 @@
     </div>
 </footer>
 
-<!-- Modal de Login -->
-<div id="loginModal" class="modal">
+<!-- Modal de Login (Con accesibilidad ARIA) -->
+<div id="loginModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
     <div class="modal-content">
-        <span class="close" onclick="closeModal('loginModal')">&times;</span>
-        <h3>Iniciar Sesión</h3>
+        <span class="close" onclick="closeModal('loginModal')" aria-label="Cerrar modal">&times;</span>
+        <h3 id="login-modal-title">Iniciar Sesión</h3>
         <form id="login-form">
-            <input type="email" id="login-email" placeholder="Email" required title="Debe ser un correo válido">
+            <input type="email" id="login-email" placeholder="Email" required title="Debe ser un correo válido" aria-label="Correo electrónico">
             <span class="form-hint">Debe ser un correo válido (contener @).</span>
-            <input type="password" id="login-password" placeholder="Contraseña" required minlength="6" title="Mínimo 6 caracteres">
+            <input type="password" id="login-password" placeholder="Contraseña" required minlength="6" title="Mínimo 6 caracteres" aria-label="Contraseña">
             <span class="form-hint">Mínimo 6 caracteres.</span>
             <button type="submit">Iniciar sesión</button>
         </form>
@@ -179,19 +214,19 @@
     </div>
 </div>
 
-<!-- Modal de Registro -->
-<div id="registerModal" class="modal">
+<!-- Modal de Registro (Con accesibilidad ARIA) -->
+<div id="registerModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="register-modal-title">
     <div class="modal-content">
-        <span class="close" onclick="closeModal('registerModal')">&times;</span>
-        <h3>Registrarse</h3>
+        <span class="close" onclick="closeModal('registerModal')" aria-label="Cerrar modal">&times;</span>
+        <h3 id="register-modal-title">Registrarse</h3>
         <form id="register-form">
-            <input type="text" id="register-username" placeholder="Nombre completo" required minlength="3" maxlength="50">
+            <input type="text" id="register-username" placeholder="Nombre completo" required minlength="3" maxlength="50" aria-label="Nombre completo">
             <span class="form-hint">Mínimo 3 caracteres.</span>
-            <input type="email" id="register-email" placeholder="Correo electrónico" required>
+            <input type="email" id="register-email" placeholder="Correo electrónico" required aria-label="Correo electrónico">
             <span class="form-hint">Debe ser un correo válido (contener @).</span>
-            <input type="password" id="register-password" placeholder="Contraseña" required minlength="6">
+            <input type="password" id="register-password" placeholder="Contraseña" required minlength="6" aria-label="Contraseña">
             <span class="form-hint">Mínimo 6 caracteres.</span>
-            <input type="password" id="register-password-confirm" placeholder="Repetir contraseña" required minlength="6">
+            <input type="password" id="register-password-confirm" placeholder="Repetir contraseña" required minlength="6" aria-label="Repetir contraseña">
             <span class="form-hint">Debe coincidir con la contraseña.</span>
             <button type="submit">Registrarse</button>
         </form>
@@ -199,8 +234,8 @@
     </div>
 </div>
 
-<!-- Modal: sesión requerida para ir al examen -->
-<div id="modal-login-requerido" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999; backdrop-filter:blur(6px); align-items:center; justify-content:center;">
+<!-- Modal: sesión requerida para ir al examen (Con accesibilidad ARIA) -->
+<div id="modal-login-requerido" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999; backdrop-filter:blur(6px); align-items:center; justify-content:center;" role="dialog" aria-modal="true" aria-labelledby="login-req-title">
     <div style="background:#0f172a; border:1px solid var(--neon-cyan); border-radius:16px; padding:2.5rem; max-width:420px; width:90%; text-align:center; box-shadow:0 0 40px rgba(0,243,255,0.2);">
         <div style="font-size:3rem; margin-bottom:1rem;">🔐</div>
         <h3 style="color:var(--neon-cyan); margin-bottom:1rem;">Sesión requerida</h3>

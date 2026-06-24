@@ -76,22 +76,20 @@ app.post('/api/registro', [
     const { username, password, email } = req.body;
     try {
         const hashed = await bcrypt.hash(password, 10);
-        db.run('INSERT INTO usuarios (username, password, email) VALUES (?, ?, ?)',
-            [username, hashed, email],
-            function (err) {
-                if (err) {
-                    if (err.code === 'SQLITE_CONSTRAINT') {
-                        res.status(409).json({ error: 'El usuario o email ya existe' });
-                    } else {
-                        res.status(400).json({ error: 'Error al registrar usuario' });
-                    }
-                    return;
-                }
-                const token = jwt.sign({ id: this.lastID, username }, JWT_SECRET, { expiresIn: '24h' });
-                res.json({ id: this.lastID, username, email, token });
-            });
+        const { rows } = await db.query(
+            'INSERT INTO usuarios (username, password, email) VALUES ($1, $2, $3) RETURNING id',
+            [username, hashed, email]
+        );
+        const newId = rows[0].id;
+        const token = jwt.sign({ id: newId, username }, JWT_SECRET, { expiresIn: '24h' });
+        res.json({ id: newId, username, email, token });
     } catch (e) {
-        res.status(500).json({ error: 'Error interno del servidor' });
+        if (e.code === '23505') { // Postgres unique constraint violation
+            res.status(409).json({ error: 'El usuario o email ya existe' });
+        } else {
+            console.error(e);
+            res.status(500).json({ error: 'Error interno del servidor' });
+        }
     }
 });
 
@@ -99,15 +97,14 @@ app.post('/api/login', [
     body('email').trim().isEmail().withMessage('El email es requerido').normalizeEmail(),
     body('password').notEmpty().withMessage('La contraseña es requerida'),
     manejarErroresValidacion
-], (req, res) => {
+], async (req, res) => {
     const { email, password } = req.body;
-    db.get('SELECT id, username, password FROM usuarios WHERE email = ?', [email], (err, row) => {
-        if (err) {
-            return res.status(500).json({ error: 'Error en la base de datos' });
-        }
-        if (!row) {
+    try {
+        const { rows } = await db.query('SELECT id, username, password FROM usuarios WHERE email = $1', [email]);
+        if (rows.length === 0) {
             return res.status(401).json({ error: 'Credenciales inválidas' });
         }
+        const row = rows[0];
         bcrypt.compare(password, row.password, (bcryptErr, same) => {
             if (bcryptErr) {
                 return res.status(500).json({ error: 'Error en la autenticación' });
@@ -119,7 +116,10 @@ app.post('/api/login', [
                 res.status(401).json({ error: 'Credenciales inválidas' });
             }
         });
-    });
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({ error: 'Error en la base de datos' });
+    }
 });
 
 app.post('/api/examenes', verificarToken, [
@@ -127,7 +127,7 @@ app.post('/api/examenes', verificarToken, [
     body('examen_id').trim().notEmpty().withMessage('ID de examen requerido').escape(),
     body('puntuacion').isInt({ min: 0, max: 100 }).withMessage('Puntuación inválida'),
     manejarErroresValidacion
-], (req, res) => {
+], async (req, res) => {
     const { usuario_id, examen_id, puntuacion } = req.body;
     const userIdNum = parseInt(usuario_id, 10);
 
@@ -136,14 +136,16 @@ app.post('/api/examenes', verificarToken, [
         return res.status(403).json({ error: 'No tienes permiso para guardar este examen' });
     }
 
-    db.run('INSERT INTO examenes_completados (usuario_id, examen_id, puntuacion) VALUES (?, ?, ?)',
-        [userIdNum, examen_id, puntuacion],
-        function (err) {
-            if (err) {
-                return res.status(400).json({ error: 'Error al guardar resultado' });
-            }
-            res.json({ id: this.lastID, mensaje: 'Resultado guardado exitosamente' });
-        });
+    try {
+        const { rows } = await db.query(
+            'INSERT INTO examenes_completados (usuario_id, examen_id, puntuacion) VALUES ($1, $2, $3) RETURNING id',
+            [userIdNum, examen_id, puntuacion]
+        );
+        res.json({ id: rows[0].id, mensaje: 'Resultado guardado exitosamente' });
+    } catch (err) {
+        console.error(err);
+        return res.status(400).json({ error: 'Error al guardar resultado' });
+    }
 });
 
 app.post('/api/contact', [
@@ -152,71 +154,90 @@ app.post('/api/contact', [
     body('subject').optional().trim().escape(),
     body('message').trim().notEmpty().withMessage('Mensaje es requerido').escape(),
     manejarErroresValidacion
-], (req, res) => {
+], async (req, res) => {
     const { name, email, subject, message } = req.body;
     const cleanSubject = subject || 'Sin asunto';
 
-    db.run('INSERT INTO contactos (nombre, email, asunto, mensaje, fecha_envio) VALUES (?, ?, ?, ?, datetime("now"))',
-        [name, email, cleanSubject, message],
-        function (err) {
-            if (err) {
-                return res.status(500).json({ error: 'Error al guardar contacto' });
-            }
-            const mailOptions = {
-                from: process.env.SMTP_FROM || 'no-reply@certiwebs.local',
-                to: process.env.CONTACT_RECIPIENT || 'octaarami@gmail.com',
-                subject: `Nuevo mensaje de contacto - ${cleanSubject}`,
-                text: `Has recibido un nuevo mensaje de contacto:\n\nNombre: ${name}\nEmail: ${email}\nAsunto: ${cleanSubject}\n\nMensaje:\n${message}`
-            };
+    try {
+        const { rows } = await db.query(
+            'INSERT INTO contactos (nombre, email, asunto, mensaje, fecha_envio) VALUES ($1, $2, $3, $4, NOW()) RETURNING id',
+            [name, email, cleanSubject, message]
+        );
+        const lastID = rows[0].id;
+        
+        const mailOptions = {
+            from: process.env.SMTP_FROM || 'no-reply@certiwebs.local',
+            to: process.env.CONTACT_RECIPIENT || 'octaarami@gmail.com',
+            subject: `Nuevo mensaje de contacto - ${cleanSubject}`,
+            text: `Has recibido un nuevo mensaje de contacto:\n\nNombre: ${name}\nEmail: ${email}\nAsunto: ${cleanSubject}\n\nMensaje:\n${message}`
+        };
 
-            if (process.env.SMTP_HOST && process.env.SMTP_USER) {
-                transporter.sendMail(mailOptions, (mailErr, info) => {
-                    if (mailErr) {
-                        return res.json({ id: this.lastID, warning: 'Contacto guardado, fallo al enviar correo' });
-                    }
-                    res.json({ id: this.lastID });
-                });
-            } else {
-                res.json({ id: this.lastID, info: 'Contacto guardado. SMTP no configurado, no se envió correo.' });
-            }
-        });
+        if (process.env.SMTP_HOST && process.env.SMTP_USER) {
+            transporter.sendMail(mailOptions, (mailErr, info) => {
+                if (mailErr) {
+                    return res.json({ id: lastID, warning: 'Contacto guardado, fallo al enviar correo' });
+                }
+                res.json({ id: lastID });
+            });
+        } else {
+            res.json({ id: lastID, info: 'Contacto guardado. SMTP no configurado, no se envió correo.' });
+        }
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({ error: 'Error al guardar contacto' });
+    }
 });
 
-app.get('/api/certificados/:usuario_id', verificarToken, (req, res) => {
+app.post('/api/newsletter', [
+    body('email').trim().isEmail().withMessage('Debe ser un email válido').normalizeEmail(),
+    manejarErroresValidacion
+], async (req, res) => {
+    const { email } = req.body;
+    try {
+        const { rows } = await db.query('INSERT INTO newsletter_subscribers (email) VALUES ($1) RETURNING id', [email]);
+        res.json({ id: rows[0].id, mensaje: '¡Suscripción al newsletter registrada con éxito!' });
+    } catch (err) {
+        if (err.code === '23505') { // Postgres unique constraint violation
+            return res.status(409).json({ error: 'Este correo ya está suscrito.' });
+        }
+        console.error(err);
+        return res.status(500).json({ error: 'Error al registrar suscripción.' });
+    }
+});
+
+app.get('/api/certificados/:usuario_id', verificarToken, async (req, res) => {
     const usuario_id = parseInt(req.params.usuario_id);
     if (req.usuario.id !== usuario_id) {
         return res.status(403).json({ error: 'No autorizado' });
     }
-    db.all('SELECT * FROM certificados WHERE usuario_id = ?',
-        [usuario_id],
-        (err, rows) => {
-            if (err) {
-                return res.status(400).json({ error: 'Error al obtener certificados' });
-            }
-            res.json(rows);
-        });
+    try {
+        const { rows } = await db.query('SELECT * FROM certificados WHERE usuario_id = $1', [usuario_id]);
+        res.json(rows);
+    } catch (err) {
+        console.error(err);
+        return res.status(400).json({ error: 'Error al obtener certificados' });
+    }
 });
 
-app.get('/api/examenes/:usuario_id', verificarToken, (req, res) => {
+app.get('/api/examenes/:usuario_id', verificarToken, async (req, res) => {
     const usuario_id = parseInt(req.params.usuario_id);
     if (req.usuario.id !== usuario_id) {
         return res.status(403).json({ error: 'No autorizado' });
     }
-    db.all('SELECT * FROM examenes_completados WHERE usuario_id = ? ORDER BY fecha DESC',
-        [usuario_id],
-        (err, rows) => {
-            if (err) {
-                return res.status(400).json({ error: 'Error al obtener historial' });
-            }
-            res.json(rows);
-        });
+    try {
+        const { rows } = await db.query('SELECT * FROM examenes_completados WHERE usuario_id = $1 ORDER BY fecha DESC', [usuario_id]);
+        res.json(rows);
+    } catch (err) {
+        console.error(err);
+        return res.status(400).json({ error: 'Error al obtener historial' });
+    }
 });
 
 app.post('/api/certificados', verificarToken, [
     body('usuario_id').isInt().withMessage('ID de usuario inválido'),
     body('examen_id').trim().notEmpty().withMessage('ID de examen requerido').escape(),
     manejarErroresValidacion
-], (req, res) => {
+], async (req, res) => {
     const { usuario_id, examen_id } = req.body;
 
     if (req.usuario.id !== usuario_id) {
@@ -224,14 +245,16 @@ app.post('/api/certificados', verificarToken, [
     }
 
     const codigo = `CERT-${examen_id.toUpperCase()}-${Date.now()}`;
-    db.run('INSERT INTO certificados (usuario_id, examen_id, codigo_verificacion) VALUES (?, ?, ?)',
-        [usuario_id, examen_id, codigo],
-        function (err) {
-            if (err) {
-                return res.status(400).json({ error: 'Error al crear certificado' });
-            }
-            res.json({ id: this.lastID, codigo_verificacion: codigo, mensaje: 'Certificado creado exitosamente' });
-        });
+    try {
+        const { rows } = await db.query(
+            'INSERT INTO certificados (usuario_id, examen_id, codigo_verificacion) VALUES ($1, $2, $3) RETURNING id',
+            [usuario_id, examen_id, codigo]
+        );
+        res.json({ id: rows[0].id, codigo_verificacion: codigo, mensaje: 'Certificado creado exitosamente' });
+    } catch (err) {
+        console.error(err);
+        return res.status(400).json({ error: 'Error al crear certificado' });
+    }
 });
 
 

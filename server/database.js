@@ -1,59 +1,57 @@
-const sqlite3 = require('sqlite3').verbose();
+const { Pool } = require('pg');
 const bcrypt = require('bcrypt');
-const path = require('path');
-const fs = require('fs');
 
-// Ubicación del fichero DB: en la raíz del proyecto o por variable de entorno
-const dbPath = process.env.DATABASE_PATH || path.join(__dirname, '..', 'certiweb.db');
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/certiweb',
+  // Render requires SSL for external connections
+  ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
+});
 
-// Asegurar que el directorio de la base de datos existe
-const dbDir = path.dirname(dbPath);
-if (!fs.existsSync(dbDir)) {
-    fs.mkdirSync(dbDir, { recursive: true });
-}
-
-const db = new sqlite3.Database(dbPath);
-
-// Crear tablas
-db.serialize(() => {
+async function initDB() {
+  try {
     // Tabla de usuarios
-    db.run(`CREATE TABLE IF NOT EXISTS usuarios (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT UNIQUE,
+    await pool.query(`CREATE TABLE IF NOT EXISTS usuarios (
+        id SERIAL PRIMARY KEY,
+        username VARCHAR(255) UNIQUE,
         password TEXT,
-        email TEXT,
-        fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP
+        email VARCHAR(255) UNIQUE,
+        fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
 
     // Tabla de exámenes completados
-    db.run(`CREATE TABLE IF NOT EXISTS examenes_completados (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        usuario_id INTEGER,
-        examen_id TEXT,
+    await pool.query(`CREATE TABLE IF NOT EXISTS examenes_completados (
+        id SERIAL PRIMARY KEY,
+        usuario_id INTEGER REFERENCES usuarios(id),
+        examen_id VARCHAR(255),
         puntuacion INTEGER,
-        fecha DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY(usuario_id) REFERENCES usuarios(id)
+        fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
 
     // Tabla de certificados
-    db.run(`CREATE TABLE IF NOT EXISTS certificados (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        usuario_id INTEGER,
-        examen_id TEXT,
-        fecha_emision DATETIME DEFAULT CURRENT_TIMESTAMP,
-        codigo_verificacion TEXT UNIQUE,
-        FOREIGN KEY(usuario_id) REFERENCES usuarios(id)
+    await pool.query(`CREATE TABLE IF NOT EXISTS certificados (
+        id SERIAL PRIMARY KEY,
+        usuario_id INTEGER REFERENCES usuarios(id),
+        examen_id VARCHAR(255),
+        fecha_emision TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        codigo_verificacion VARCHAR(255) UNIQUE
     )`);
 
     // Tabla de contactos enviados desde el formulario
-    db.run(`CREATE TABLE IF NOT EXISTS contactos (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        nombre TEXT,
-        email TEXT,
-        asunto TEXT,
+    await pool.query(`CREATE TABLE IF NOT EXISTS contactos (
+        id SERIAL PRIMARY KEY,
+        nombre VARCHAR(255),
+        email VARCHAR(255),
+        asunto VARCHAR(255),
         mensaje TEXT,
-        fecha_preferida DATETIME,
-        fecha_envio DATETIME DEFAULT CURRENT_TIMESTAMP
+        fecha_preferida TIMESTAMP,
+        fecha_envio TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`);
+
+    // Tabla de suscriptores al newsletter
+    await pool.query(`CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+        id SERIAL PRIMARY KEY,
+        email VARCHAR(255) UNIQUE,
+        fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`);
 
     // Insertar usuarios predefinidos si no existen
@@ -75,34 +73,28 @@ db.serialize(() => {
         }
     ];
 
-    // Función para insertar usuarios predefinidos
-    async function insertarUsuariosPredefinidos() {
-        for (const usuario of usuariosPredefinidos) {
-            // Verificar si el usuario ya existe
-            db.get('SELECT id FROM usuarios WHERE username = ?', [usuario.username], async (err, row) => {
-                if (!err && !row) {
-                    // Usuario no existe, lo creamos
-                    try {
-                        const hashedPassword = await bcrypt.hash(usuario.password, 10);
-                        db.run('INSERT INTO usuarios (username, password, email) VALUES (?, ?, ?)',
-                            [usuario.username, hashedPassword, usuario.email],
-                            function(err) {
-                                if (!err) {
-                                    console.log(`Usuario predefinido creado: ${usuario.username}`);
-                                }
-                            });
-                    } catch (hashErr) {
-                        console.error('Error hashing password:', hashErr);
-                    }
-                } else if (row) {
-                    console.log(`Usuario predefinido ya existe: ${usuario.username}`);
-                }
-            });
+    for (const usuario of usuariosPredefinidos) {
+        const { rows } = await pool.query('SELECT id FROM usuarios WHERE username = $1', [usuario.username]);
+        if (rows.length === 0) {
+            try {
+                const hashedPassword = await bcrypt.hash(usuario.password, 10);
+                await pool.query(
+                    'INSERT INTO usuarios (username, password, email) VALUES ($1, $2, $3)',
+                    [usuario.username, hashedPassword, usuario.email]
+                );
+                console.log(`Usuario predefinido creado: ${usuario.username}`);
+            } catch (hashErr) {
+                console.error('Error hashing password:', hashErr);
+            }
+        } else {
+            console.log(`Usuario predefinido ya existe: ${usuario.username}`);
         }
     }
+  } catch (err) {
+    console.error('Error inicializando la base de datos:', err);
+  }
+}
 
-    // Insertar usuarios predefinidos después de crear las tablas
-    setTimeout(insertarUsuariosPredefinidos, 1000);
-});
+initDB();
 
-module.exports = db;
+module.exports = pool;
